@@ -136,9 +136,18 @@ async def list_animations(query: str = "") -> str:
         url += f"&query={query}"
     await page.goto(url, wait_until="domcontentloaded")
     await page.wait_for_load_state("networkidle")
-    await page.wait_for_selector(".product-animation", timeout=15_000)
-    html = await page.content()
-    result = get_animation_list(html)
+    # The result cards render before their thumbnail and name: wait for those, or every card is skipped.
+    await page.wait_for_selector('.product-animation .product-image img[src*="/motions/"]', timeout=15_000)
+    await page.wait_for_selector(".product-animation p.text-capitalize", timeout=15_000)
+    for _ in range(10):
+        html = await page.content()
+        result = get_animation_list(html)
+        if result["items"]:
+            break
+        await page.wait_for_timeout(500)
+    if not result["items"]:
+        with open("page_dump.html", "w", encoding="utf-8") as f:
+            f.write(html)
     p = result["pagination"]
     lines = [f"Page {p['page']} of {p['total_pages']} ({p['total']} total)"]
     for a in result["items"]:
